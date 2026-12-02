@@ -9,7 +9,7 @@ $output = Join-Path $projectRoot "artifacts/win-x64/$variant"
 Push-Location $projectRoot
 try {
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-        throw "Install the .NET 10 SDK: https://dotnet.microsoft.com/download/dotnet/10.0"
+        throw "Install the .NET 11 SDK: https://dotnet.microsoft.com/download/dotnet/11.0"
     }
 
     & dotnet run --project tests/BatteryCharge.Checks/BatteryCharge.Checks.csproj -c Release

@@ -15,7 +15,7 @@ elif [[ "$#" != 0 ]]; then
 fi
 
 if ! command -v dotnet >/dev/null 2>&1; then
-  echo "Install the .NET 10 SDK before building: https://dotnet.microsoft.com/download/dotnet/10.0" >&2
+  echo "Install the .NET 11 SDK before building: https://dotnet.microsoft.com/download/dotnet/11.0" >&2
   exit 1
 fi
 

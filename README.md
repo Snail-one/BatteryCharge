@@ -1,6 +1,6 @@
 # BatteryCharge · 电池充电助手
 
-BatteryCharge 是一款面向 Windows 11 的轻量级电池充电管理工具，使用 **C#、.NET 10 和 WinForms** 开发。
+BatteryCharge 是一款面向 Windows 11 的轻量级电池充电管理工具，使用 **C#、.NET 11 和 WinForms** 开发。
 
 通过设备提供的 `EnergyDrv` 驱动接口控制充电模式，支持 Windows 11 风格界面、系统托盘和中英文切换。
 
@@ -58,7 +58,7 @@ BatteryCharge 是一款面向 Windows 11 的轻量级电池充电管理工具，
 ## 系统要求
 
 - Windows 11 x64
-- .NET 10 Windows Desktop Runtime
+- .NET 11 Windows Desktop Runtime
 - 兼容的设备驱动
 
 查看已安装的运行时：
@@ -67,13 +67,13 @@ BatteryCharge 是一款面向 Windows 11 的轻量级电池充电管理工具，
 dotnet --list-runtimes
 ```
 
-普通发布版本需要 `Microsoft.WindowsDesktop.App 10.0.x`。
+普通发布版本需要 `Microsoft.WindowsDesktop.App 11.0.x`。
 
 自包含发布版本包含所需的 .NET 运行时。
 
 ## 构建与发布
 
-开发环境需要 **.NET 10 SDK**。
+开发环境需要 **.NET 11 SDK**。
 
 在仓库根目录执行：
 
@@ -129,7 +129,7 @@ dotnet run --project tests/BatteryCharge.Checks/BatteryCharge.Checks.csproj -c R
 
 ### 当前验证状态
 
-- Debian 13 / .NET 10 SDK：**25/25 项行为检查通过**。
+- Debian 13 / .NET 11 SDK：**25/25 项行为检查通过**。
 - Windows 应用及界面检查项目：Release 构建成功，0 警告、0 错误。
 - Windows 实际界面、托盘及设备驱动操作：**尚待实机验证**。
 
