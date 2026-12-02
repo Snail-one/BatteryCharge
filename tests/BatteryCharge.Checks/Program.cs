@@ -1,6 +1,5 @@
 using BatteryCharge.Core;
 using BatteryCharge.App;
-using System.Xml.Linq;
 using System.Globalization;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -8,7 +7,6 @@ using System.Collections;
 using System.Resources;
 using System.Text.RegularExpressions;
 using System.Runtime.Versioning;
-using System.Security.AccessControl;
 using System.Security.Principal;
 
 if (OperatingSystem.IsWindows() && Environment.GetCommandLineArgs().Contains("--instance-probe"))
@@ -39,21 +37,11 @@ var checks = new (string Name, Func<Task> Run)[]
     ("Concurrent requests cannot split a mode sequence", ConcurrentRequestsAreSerialized),
     ("Timed-out native work keeps its gate and rejects subsequent writes", DriverTimeoutIsolation),
     ("A late driver completion cannot continue a timed-out write sequence", DriverTimeoutStopsLateSequence),
-    ("Startup task preserves executable paths and interactive battery operation", StartupTaskConfiguration),
-    ("Startup accepts account names that resolve to the current user's SID", StartupAccountNames),
-    ("Startup rejects foreign, unresolved and missing account identities", StartupAccountProtection),
-    ("Disabled tasks and logon triggers are reported as disabled", DisabledStartupTask),
-    ("Moved executable retains enabled state and reports stale path", MovedStartupExecutable),
-    ("Foreign tasks and other users cannot be modified", ForeignStartupTask),
-    ("Missing startup tasks handle COM and mapped file-not-found exceptions", MissingStartupTask),
-    ("Startup lookup preserves existing tasks and propagates scheduler failures", StartupLookupFailures),
-    ("Unsafe startup targets are disabled without losing paths or hiding failures", StartupSafetyMigration),
     ("Language choice is saved and survives restart", LanguagePreferenceRoundTrip),
     ("Missing, damaged and unsupported language settings fall back safely", LanguagePreferenceFallback),
     ("Oversized preferences fall back without reading the whole file", OversizedLanguagePreferences),
     ("UI and driver errors switch languages independently of thread culture", LanguageResources),
     ("Cleanup removes only app settings and recognized temporary files", CleanupPreservesOtherFiles),
-    ("Startup removal failure preserves configuration for retry", CleanupTaskFailure),
     ("Configuration deletion failure is reported and preserves remaining files", CleanupFileFailure),
     ("Directory links cannot redirect settings writes or cleanup", DirectoryLinkProtection),
     ("Window bounds fit small screens, scaled displays and disconnected monitors", AdaptiveWindowBounds),
@@ -64,7 +52,6 @@ var checks = new (string Name, Func<Task> Run)[]
 if (OperatingSystem.IsWindows())
     checks = [.. checks,
         ("Windows directory leases prevent parent replacement and release cleanly", WindowsDirectoryLease),
-        ("Startup ACL policy rejects writable targets and untrusted owners", WindowsStartupAcl),
         ("Private instance objects ignore public mutex precreation and retain activation", WindowsPrivateInstance)];
 
 var failures = 0;
@@ -94,30 +81,6 @@ return failures == 0 ? 0 : 1;
 
 static ChargeController Controller(FakeTransport transport, int attempts = 3) =>
     new(transport, attempts, TimeSpan.Zero);
-
-static async Task StartupSafetyMigration()
-{
-    var registration = new StartupRegistration(true, false, @"C:\Protected\BatteryCharge.exe", @"C:\Writable\BatteryCharge.exe");
-    var disables = 0;
-    var result = StartupRegistrationPolicy.Enforce(registration, path =>
-    {
-        Assert(path == registration.RegisteredExecutablePath, "The registered target must be validated, not just the running executable.");
-        throw new IOException("Untrusted path");
-    }, () => disables++);
-    Assert(disables == 1 && !result.Enabled && !result.UsesCurrentPath && result.SecurityError is not null
-        && result.RegisteredExecutablePath == registration.RegisteredExecutablePath, "Unsafe startup migration lost its warning or path.");
-    Assert(StartupRegistrationPolicy.Enforce(registration, _ => { }, () => disables++) == registration && disables == 1,
-        "A protected target must not be disabled.");
-    var disabled = registration with { Enabled = false };
-    Assert(StartupRegistrationPolicy.Enforce(disabled, _ => throw new Exception("Must not validate"),
-        () => throw new Exception("Must not disable")) == disabled, "An already disabled task was modified.");
-    await Throws<UnauthorizedAccessException>(() =>
-    {
-        StartupRegistrationPolicy.Enforce(registration, _ => throw new IOException("Unsafe"),
-            () => throw new UnauthorizedAccessException("Scheduler denied disabling"));
-        return Task.CompletedTask;
-    });
-}
 
 static async Task DriverTimeoutIsolation()
 {
@@ -206,7 +169,7 @@ static async Task DirectoryLinkProtection()
         Assert(!Directory.Exists(Path.Combine(outside, "new")), "Saving created a directory through a linked ancestor.");
         await Throws<IOException>(() =>
         {
-            CleanupService.Run(() => { }, Path.Combine(link, "settings.json"));
+            CleanupService.Run(Path.Combine(link, "settings.json"));
             return Task.CompletedTask;
         });
         Assert(File.ReadAllText(settings) == sentinel && File.Exists(temporary), "Cleanup crossed a directory link.");
@@ -263,7 +226,7 @@ static async Task WindowsDirectoryLease()
                 "A failed replacement changed the existing settings.");
             var releasedFileWriteError = WindowsDirectoryProbe.TryWrite(settings, isDirectory: false);
             Assert(releasedFileWriteError == 0, $"File sharing was not restored after disposal; Win32 error {releasedFileWriteError}.");
-            CleanupService.Run(() => { }, settings);
+            CleanupService.Run(settings);
             Assert(!File.Exists(settings), "Cleanup must remain possible while directories are pinned.");
             var remainingWriteError = WindowsDirectoryProbe.TryWrite(leaf);
             Assert(remainingWriteError == 32, $"Saving and cleanup must not release the directory lease; Win32 error {remainingWriteError}.");
@@ -274,36 +237,6 @@ static async Task WindowsDirectoryLease()
         Assert(Directory.Exists(parent + "-moved"), "Directory handles leaked after the lease ended.");
     }
     finally { Directory.Delete(directory, recursive: true); }
-}
-
-[SupportedOSPlatform("windows")]
-static Task WindowsStartupAcl()
-{
-    if (!OperatingSystem.IsWindows()) return Task.CompletedTask;
-    static DirectorySecurity Security(string sddl)
-    {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        var result = new DirectorySecurity();
-        result.SetSecurityDescriptorSddlForm(sddl);
-        return result;
-    }
-    static DirectorySecurity WithUserRights(FileSystemRights rights)
-    {
-        var result = Security("O:BAG:BAD:P(A;;FA;;;BA)");
-        result.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
-            rights, AccessControlType.Allow));
-        return result;
-    }
-    var protectedAcl = Security("O:BAG:BAD:P(A;;FA;;;BA)(A;;FR;;;BU)");
-    Assert(StartupPathSecurity.IsProtected(protectedAcl, false), "An administrator-owned read-only target was rejected.");
-    Assert(!StartupPathSecurity.IsProtected(Security("O:BAG:BAD:P(A;;FA;;;BA)(A;;FW;;;BU)"), false), "User write permission was accepted.");
-    Assert(!StartupPathSecurity.IsProtected(Security("O:BAG:BAD:P(A;;GW;;;BU)"), false), "An unmapped generic write ACE was accepted.");
-    Assert(!StartupPathSecurity.IsProtected(Security("O:BAG:BAD:P(A;;GA;;;BU)"), true), "An unmapped generic all ACE was accepted on an ancestor.");
-    Assert(!StartupPathSecurity.IsProtected(Security("O:BUG:BAD:P(A;;FR;;;BU)"), false), "An untrusted owner was accepted.");
-    Assert(!StartupPathSecurity.IsProtected(Security("O:BAG:BAD:NO_ACCESS_CONTROL"), false), "An unrestricted DACL was accepted.");
-    Assert(!StartupPathSecurity.IsProtected(WithUserRights(FileSystemRights.DeleteSubdirectoriesAndFiles), true), "An ancestor allowing deletion of children was accepted.");
-    Assert(StartupPathSecurity.IsProtected(WithUserRights(FileSystemRights.CreateDirectories), true), "Creating unrelated sibling directories must not reject a protected child.");
-    return Task.CompletedTask;
 }
 
 [SupportedOSPlatform("windows")]
@@ -592,195 +525,6 @@ static async Task ConcurrentRequestsAreSerialized()
         Assert(completedModes.Count(item => item == mode) == 6, "A mode request was lost.");
 }
 
-static Task StartupTaskConfiguration()
-{
-    const string sid = "S-1-5-21-123-456-789-1001";
-    const string path = @"D:\电池 & tools\BatteryCharge.exe";
-    var xml = StartupTaskDefinition.Create(sid, path);
-    var task = XElement.Parse(xml);
-    XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
-    Assert((string?)task.Element(ns + "Actions")?.Element(ns + "Exec")?.Element(ns + "Command") == path,
-        "Paths containing spaces, Unicode and XML metacharacters must round-trip.");
-    Assert((string?)task.Element(ns + "Actions")?.Element(ns + "Exec")?.Element(ns + "Arguments") == "--startup",
-        "Autostart must use tray-only launch.");
-    var status = StartupTaskDefinition.Read(xml, sid, path);
-    Assert(status.Enabled && status.UsesCurrentPath, "New task should be enabled for this path.");
-    var settings = task.Element(ns + "Settings")!;
-    Assert((bool?)settings.Element(ns + "DisallowStartIfOnBatteries") == false,
-        "Startup must work when running on battery.");
-    Assert((bool?)settings.Element(ns + "StopIfGoingOnBatteries") == false,
-        "Unplugging AC must not stop the application.");
-    Assert((string?)settings.Element(ns + "ExecutionTimeLimit") == "PT0S",
-        "A tray app must not be stopped after the scheduler's default time limit.");
-    Assert((string?)task.Element(ns + "Triggers")?.Element(ns + "LogonTrigger")?.Element(ns + "UserId") == sid,
-        "Startup must apply only to the selected user.");
-    return Task.CompletedTask;
-}
-
-static Task StartupAccountNames()
-{
-    const string sid = "S-1-5-21-123-456-789-1001";
-    const string path = @"D:\BatteryCharge\BatteryCharge.exe";
-    XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
-    var task = XElement.Parse(StartupTaskDefinition.Create(sid, path));
-    var trigger = task.Element(ns + "Triggers")!.Element(ns + "LogonTrigger")!;
-    trigger.Element(ns + "UserId")!.Value = @"LAPTOP\Alice";
-    string? Resolve(string account) => account == @"LAPTOP\Alice" ? sid : null;
-    var status = StartupTaskDefinition.Read(task.ToString(), sid, path, Resolve);
-    Assert(status.Enabled && status.UsesCurrentPath,
-        "A registered task returning an account name for the same SID must remain enabled.");
-    task.Element(ns + "Principals")!.Element(ns + "Principal")!.Element(ns + "UserId")!.Value = @"LAPTOP\Alice";
-    status = StartupTaskDefinition.Read(task.ToString(), sid, path, Resolve);
-    Assert(status.Enabled && status.UsesCurrentPath, "The principal can also identify the current user by account name.");
-    StartupTaskDefinition.ParseOwned(task.ToString(), sid, Resolve);
-    trigger.Element(ns + "Enabled")!.Value = "false";
-    Assert(!StartupTaskDefinition.Read(task.ToString(), sid, path, Resolve).Enabled,
-        "Account resolution must not hide a disabled trigger.");
-    trigger.Element(ns + "Enabled")!.Value = "true";
-    status = StartupTaskDefinition.Read(task.ToString(), sid, @"D:\New\BatteryCharge.exe", Resolve);
-    Assert(status.Enabled && !status.UsesCurrentPath, "Account resolution must still detect a moved executable.");
-    StartupTaskDefinition.Read(StartupTaskDefinition.Create(sid, path), sid, path,
-        _ => throw new InvalidOperationException("A SID must not require account lookup."));
-    return Task.CompletedTask;
-}
-
-static async Task StartupAccountProtection()
-{
-    const string sid = "S-1-5-21-123-456-789-1001";
-    const string otherSid = "S-1-5-21-123-456-789-1002";
-    const string path = @"D:\BatteryCharge\BatteryCharge.exe";
-    XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
-    string? Resolve(string account) => account switch
-    {
-        @"LAPTOP\Alice" => sid,
-        @"LAPTOP\Bob" => otherSid,
-        _ => null
-    };
-    foreach (var identity in new[] { @"LAPTOP\Bob", @"LAPTOP\Unknown", otherSid, "", " " })
-    {
-        var task = XElement.Parse(StartupTaskDefinition.Create(sid, path));
-        var triggerUser = task.Element(ns + "Triggers")!.Element(ns + "LogonTrigger")!.Element(ns + "UserId")!;
-        triggerUser.Value = identity;
-        Assert(!StartupTaskDefinition.Read(task.ToString(), sid, path, Resolve).Enabled,
-            "A foreign, unresolved or empty trigger identity must not enable startup.");
-        triggerUser.Value = sid;
-        task.Element(ns + "Principals")!.Element(ns + "Principal")!.Element(ns + "UserId")!.Value = identity;
-        await Throws<InvalidOperationException>(() =>
-        {
-            StartupTaskDefinition.ParseOwned(task.ToString(), sid, Resolve);
-            return Task.CompletedTask;
-        });
-    }
-    var missing = XElement.Parse(StartupTaskDefinition.Create(sid, path));
-    missing.Element(ns + "Triggers")!.Element(ns + "LogonTrigger")!.Element(ns + "UserId")!.Remove();
-    Assert(!StartupTaskDefinition.Read(missing.ToString(), sid, path, Resolve).Enabled,
-        "An all-users trigger must not count as startup for the current user.");
-    missing.Element(ns + "Principals")!.Element(ns + "Principal")!.Element(ns + "UserId")!.Remove();
-    await Throws<InvalidOperationException>(() =>
-    {
-        StartupTaskDefinition.ParseOwned(missing.ToString(), sid, Resolve);
-        return Task.CompletedTask;
-    });
-    var foreign = XElement.Parse(StartupTaskDefinition.Create(sid, path));
-    foreign.Element(ns + "RegistrationInfo")!.Element(ns + "Source")!.Value = "AnotherApp";
-    await Throws<InvalidOperationException>(() =>
-    {
-        StartupTaskDefinition.ParseOwned(foreign.ToString(), sid, Resolve);
-        return Task.CompletedTask;
-    });
-}
-
-static Task MissingStartupTask()
-{
-    const int fileNotFound = unchecked((int)0x80070002);
-    var mapped = Marshal.GetExceptionForHR(fileNotFound, new IntPtr(-1))!;
-    Assert(mapped is FileNotFoundException, "The runtime must map ERROR_FILE_NOT_FOUND to FileNotFoundException.");
-    foreach (var error in new Exception[] { new COMException("Task not found", fileNotFound), mapped })
-    {
-        var task = StartupTaskLookup.Find(() => throw error);
-        Assert(task is null, "A missing task must be treated as unregistered.");
-    }
-    return Task.CompletedTask;
-}
-
-static Task StartupLookupFailures()
-{
-    var existing = new object();
-    Assert(ReferenceEquals(StartupTaskLookup.Find(() => existing), existing),
-        "An existing task must be returned unchanged.");
-    foreach (var error in new Exception[]
-    {
-        new UnauthorizedAccessException("Access denied"),
-        new COMException("Scheduler unavailable", unchecked((int)0x800706BA)),
-        new DirectoryNotFoundException("Task folder unavailable"),
-        new InvalidOperationException("Unexpected scheduler failure")
-    })
-    {
-        try
-        {
-            StartupTaskLookup.Find(() => throw error);
-        }
-        catch (Exception actual)
-        {
-            Assert(ReferenceEquals(actual, error), "Task lookup must preserve the original scheduler error.");
-            continue;
-        }
-        throw new InvalidOperationException("A scheduler failure was incorrectly treated as a missing task.");
-    }
-    return Task.CompletedTask;
-}
-
-static Task DisabledStartupTask()
-{
-    const string sid = "S-1-5-21-123-456-789-1001";
-    const string path = @"D:\BatteryCharge\BatteryCharge.exe";
-    XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
-    var task = XElement.Parse(StartupTaskDefinition.Create(sid, path));
-    task.Element(ns + "Settings")!.Element(ns + "Enabled")!.Value = "false";
-    Assert(!StartupTaskDefinition.Read(task.ToString(), sid, path).Enabled, "A disabled task was shown as enabled.");
-    task.Element(ns + "Settings")!.Element(ns + "Enabled")!.Value = "true";
-    task.Element(ns + "Triggers")!.Element(ns + "LogonTrigger")!.Element(ns + "Enabled")!.Value = "false";
-    Assert(!StartupTaskDefinition.Read(task.ToString(), sid, path).Enabled, "A disabled trigger was shown as enabled.");
-    return Task.CompletedTask;
-}
-
-static Task MovedStartupExecutable()
-{
-    const string sid = "S-1-5-21-123-456-789-1001";
-    var xml = StartupTaskDefinition.Create(sid, @"D:\Old\BatteryCharge.exe");
-    var status = StartupTaskDefinition.Read(xml, sid, @"D:\New\BatteryCharge.exe");
-    Assert(status.Enabled && !status.UsesCurrentPath, "An active task at an old path must not look disabled.");
-    Assert(status.CurrentExecutablePath == @"D:\New\BatteryCharge.exe"
-        && status.RegisteredExecutablePath == @"D:\Old\BatteryCharge.exe",
-        "Both paths must be retained so the UI can explain the mismatch.");
-    XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
-    var disabled = XElement.Parse(xml);
-    disabled.Element(ns + "Settings")!.Element(ns + "Enabled")!.Value = "false";
-    status = StartupTaskDefinition.Read(disabled.ToString(), sid, @"D:\New\BatteryCharge.exe");
-    Assert(!status.Enabled && !status.UsesCurrentPath && status.RegisteredExecutablePath == @"D:\Old\BatteryCharge.exe",
-        "A disabled task must still expose its stale startup path.");
-    return Task.CompletedTask;
-}
-
-static async Task ForeignStartupTask()
-{
-    const string sid = "S-1-5-21-123-456-789-1001";
-    var xml = StartupTaskDefinition.Create(sid, @"D:\BatteryCharge\BatteryCharge.exe");
-    XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
-    var foreign = XElement.Parse(xml);
-    foreign.Element(ns + "RegistrationInfo")!.Element(ns + "Source")!.Value = "AnotherApp";
-    await Throws<InvalidOperationException>(() =>
-    {
-        StartupTaskDefinition.ParseOwned(foreign.ToString(), sid);
-        return Task.CompletedTask;
-    });
-    await Throws<InvalidOperationException>(() =>
-    {
-        StartupTaskDefinition.ParseOwned(xml, "S-1-5-21-123-456-789-1002");
-        return Task.CompletedTask;
-    });
-}
-
 static Task LanguagePreferenceRoundTrip()
 {
     var directory = Path.Combine(Path.GetTempPath(), $"BatteryCharge-language-{Guid.NewGuid():N}");
@@ -878,20 +622,14 @@ static Task CleanupPreservesOtherFiles()
         Directory.CreateDirectory(Path.GetDirectoryName(nested)!);
         foreach (var path in new[] { executable, unrelated, temporary, nested })
             File.WriteAllText(path, "Keep unless owned by the app.");
-        var removals = 0;
-        CleanupService.Run(() =>
-        {
-            removals++;
-            Assert(File.Exists(current), "Startup task must be removed before preferences.");
-        }, current);
-        Assert(removals == 1, "Startup removal must run once.");
+        CleanupService.Run(current);
         Assert(!File.Exists(current) && !File.Exists(temporary), "Owned settings were left behind.");
         Assert(File.Exists(executable) && File.Exists(unrelated) && File.Exists(nested), "Unrelated files were deleted.");
         Assert(File.Exists(otherSettings), "Settings outside the program directory must be preserved.");
-        CleanupService.Run(() => { }, current); // Repeating a completed cleanup must be harmless.
+        CleanupService.Run(current); // Repeating a completed cleanup must be harmless.
         var emptySettings = Path.Combine(directory, "empty-program", "settings.json");
         LanguagePreferences.Save(emptySettings, "en-US");
-        CleanupService.Run(() => { }, emptySettings);
+        CleanupService.Run(emptySettings);
         Assert(Directory.Exists(Path.GetDirectoryName(emptySettings)), "Cleanup must preserve even empty program directories.");
     }
     finally
@@ -900,29 +638,6 @@ static Task CleanupPreservesOtherFiles()
             Directory.Delete(directory, recursive: true);
     }
     return Task.CompletedTask;
-}
-
-static async Task CleanupTaskFailure()
-{
-    var directory = Path.Combine(Path.GetTempPath(), $"BatteryCharge-cleanup-{Guid.NewGuid():N}");
-    var current = Path.Combine(directory, "portable", "settings.json");
-    var temporary = Path.Combine(Path.GetDirectoryName(current)!, $".settings-{Guid.NewGuid():N}.tmp");
-    try
-    {
-        LanguagePreferences.Save(current, "en-US");
-        File.WriteAllText(temporary, "Preserve on failure.");
-        await Throws<IOException>(() =>
-        {
-            CleanupService.Run(() => throw new InvalidOperationException("Scheduler unavailable"), current);
-            return Task.CompletedTask;
-        });
-        Assert(File.Exists(current) && File.Exists(temporary), "Task removal failure must preserve preferences for retry.");
-    }
-    finally
-    {
-        if (Directory.Exists(directory))
-            Directory.Delete(directory, recursive: true);
-    }
 }
 
 static async Task CleanupFileFailure()
@@ -934,13 +649,12 @@ static async Task CleanupFileFailure()
     {
         Directory.CreateDirectory(current); // A directory cannot be deleted using File.Delete.
         File.WriteAllText(temporary, "Preserve on failure.");
-        var taskRemoved = false;
         await Throws<IOException>(() =>
         {
-            CleanupService.Run(() => taskRemoved = true, current);
+            CleanupService.Run(current);
             return Task.CompletedTask;
         });
-        Assert(taskRemoved && File.Exists(temporary) && Directory.Exists(current),
+        Assert(File.Exists(temporary) && Directory.Exists(current),
             "Partial cleanup must report failure and preserve unprocessed files.");
     }
     finally

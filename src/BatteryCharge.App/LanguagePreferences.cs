@@ -21,7 +21,7 @@ internal static class LanguagePreferences
             if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
                 return null;
             using var stream = OperatingSystem.IsWindows()
-                ? new FileStream(SafeDirectory.OpenRegularFile(full, readData: true), FileAccess.Read)
+                ? new FileStream(SafeDirectory.OpenRegularFile(full), FileAccess.Read)
                 : new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read);
             // Bound the read itself, including files that grow after they were opened.
             var bytes = new byte[MaximumSettingsBytes + 1];

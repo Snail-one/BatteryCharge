@@ -33,9 +33,6 @@
   <data xml:space="preserve" name="NightToggle">
     <value>开启夜间充电</value>
   </data>
-  <data xml:space="preserve" name="StartupToggle">
-    <value>开机自动启动</value>
-  </data>
   <data xml:space="preserve" name="Refresh">
     <value>刷新状态</value>
   </data>
@@ -57,9 +54,6 @@
   <data xml:space="preserve" name="NightCharge">
     <value>夜间充电</value>
   </data>
-  <data xml:space="preserve" name="StartupSettings">
-    <value>启动设置</value>
-  </data>
   <data xml:space="preserve" name="ConservationHint">
     <value>养护模式的充电上限由设备决定，不能自定义百分比。</value>
   </data>
@@ -71,9 +65,6 @@
   </data>
   <data xml:space="preserve" name="ReadingDevice">
     <value>正在读取设备状态…</value>
-  </data>
-  <data xml:space="preserve" name="ReadingStartup">
-    <value>正在读取自动启动设置…</value>
   </data>
   <data xml:space="preserve" name="StatusUpdated">
     <value>状态已更新。</value>
@@ -98,48 +89,6 @@
   </data>
   <data xml:space="preserve" name="Off">
     <value>已关闭</value>
-  </data>
-  <data xml:space="preserve" name="StartupUnknown">
-    <value>开启自动启动（状态未知）</value>
-  </data>
-  <data xml:space="preserve" name="StartupReadFailed">
-    <value>自动启动状态读取失败：{0}</value>
-  </data>
-  <data xml:space="preserve" name="StartupMoved">
-    <value>已开启，但程序位置已变化；请关闭后重新开启以更新路径。</value>
-  </data>
-  <data xml:space="preserve" name="StartupPathWarningTitle">
-    <value>自动启动需要处理</value>
-  </data>
-  <data xml:space="preserve" name="StartupPathMismatch">
-    <value>计划任务中的启动路径与当前运行程序不一致，请在应用设置中重新配置自动启动。</value>
-  </data>
-  <data xml:space="preserve" name="StartupReview">
-    <value>查看启动设置</value>
-  </data>
-  <data xml:space="preserve" name="StartupCurrentPath">
-    <value>当前程序路径：{0}</value>
-  </data>
-  <data xml:space="preserve" name="StartupRegisteredPath">
-    <value>计划任务路径：{0}</value>
-  </data>
-  <data xml:space="preserve" name="StartupPathNotConfigured">
-    <value>未配置</value>
-  </data>
-  <data xml:space="preserve" name="StartupOn">
-    <value>已开启：登录后自动运行并收起到托盘。移动程序后请重新开启。</value>
-  </data>
-  <data xml:space="preserve" name="StartupOff">
-    <value>已关闭：登录后不会自动启动。</value>
-  </data>
-  <data xml:space="preserve" name="StartupUpdating">
-    <value>正在更新自动启动设置…</value>
-  </data>
-  <data xml:space="preserve" name="StartupNotApplied">
-    <value>自动启动设置未生效，请刷新后重试。</value>
-  </data>
-  <data xml:space="preserve" name="StartupWriteFailed">
-    <value>自动启动设置未完成：{0}</value>
   </data>
   <data xml:space="preserve" name="Working">
     <value>正在读取或应用设置，请稍候…</value>
@@ -222,24 +171,6 @@
   <data xml:space="preserve" name="ModeUnknown">
     <value>未知模式</value>
   </data>
-  <data xml:space="preserve" name="CurrentUserMissing">
-    <value>无法确定当前 Windows 用户。</value>
-  </data>
-  <data xml:space="preserve" name="ExecutableMissing">
-    <value>无法确定程序路径。</value>
-  </data>
-  <data xml:space="preserve" name="UsePublishedExecutable">
-    <value>请使用发布目录中的 BatteryCharge.exe 开启自动启动。</value>
-  </data>
-  <data xml:space="preserve" name="SchedulerUnavailable">
-    <value>无法连接 Windows 任务计划程序。</value>
-  </data>
-  <data xml:space="preserve" name="ForeignStartupTask">
-    <value>同名计划任务不属于当前用户的电池充电助手，未修改该任务。</value>
-  </data>
-  <data xml:space="preserve" name="StartupTaskDescription">
-    <value>电池充电助手：用户登录后自动启动到托盘。</value>
-  </data>
   <data xml:space="preserve" name="IconMissing">
     <value>应用图标资源缺失：{0}。</value>
   </data>
@@ -277,16 +208,16 @@
     <value>清理并退出</value>
   </data>
   <data name="CleanupConfirm" xml:space="preserve">
-    <value>将删除本应用的自动启动任务和配置文件，然后退出。
+    <value>将删除本应用的配置文件，然后退出。
 完成后可手动删除程序文件夹。当前充电模式和夜间充电设置会保留。
 
 是否继续？</value>
   </data>
   <data name="CleanupWorking" xml:space="preserve">
-    <value>正在删除自动启动任务和配置文件…</value>
+    <value>正在删除配置文件…</value>
   </data>
   <data name="CleanupComplete" xml:space="preserve">
-    <value>自动启动任务和配置已清理。程序即将退出，之后可以删除程序文件夹。</value>
+    <value>配置文件已清理。程序即将退出，之后可以删除程序文件夹。</value>
   </data>
   <data name="CleanupIncomplete" xml:space="preserve">
     <value>清理未完成，请查看原因并重试。</value>
@@ -296,15 +227,9 @@
 
 清理未完成，程序会保持运行。请处理问题后重试。</value>
   </data>
-  <data name="CleanupStartupFailed" xml:space="preserve">
-    <value>删除自动启动任务失败：{0}</value>
-  </data>
   <data name="CleanupSettingsFailed" xml:space="preserve">
     <value>删除配置失败：{0}
 {1}</value>
-  </data>
-  <data name="CleanupTaskRemains" xml:space="preserve">
-    <value>自动启动任务仍然存在，请重试。</value>
   </data>
   <data name="BrandSubtitle" xml:space="preserve">
     <value>联想电池管理</value>
@@ -373,7 +298,7 @@
     <value>清理应用数据</value>
   </data>
   <data name="CleanupHint" xml:space="preserve">
-    <value>移除开机启动和本地偏好，完成后退出。充电设置会保留。</value>
+    <value>移除本地偏好，完成后退出。充电设置会保留。</value>
   </data>
   <data name="TrayBehaviorTitle" xml:space="preserve">
     <value>在托盘中继续运行</value>
@@ -384,11 +309,8 @@
   <data name="UnsafeDirectory" xml:space="preserve">
     <value>无法安全访问目录：{0}。请使用本地真实目录，移除目录链接，并确认目录未被其他程序替换或占用。</value>
   </data>
-  <data name="UnsafeStartupPath" xml:space="preserve">
-    <value>无法安全启用最高权限自动启动：{0}。请将程序放到仅管理员可修改的本地目录（例如 Program Files 下的专用目录），再重新开启。</value>
-  </data>
-  <data name="UnsafeStartupDisabled" xml:space="preserve">
-    <value>已关闭不安全的自动启动配置：程序路径不可访问或可被普通权限进程修改。请移至权限受保护的本地目录后重新开启。</value>
+  <data name="UnsafeSettingsFile" xml:space="preserve">
+    <value>无法安全访问配置文件：{0}。</value>
   </data>
   <data name="DriverOperationTimedOut" xml:space="preserve">
     <value>驱动操作超时。本次运行已停止后续驱动读写，以避免命令交错。请退出程序，检查驱动后重新启动。</value>
@@ -397,6 +319,6 @@
     <value>无法建立安全的单实例通信。请确认程序以管理员身份运行，并检查系统权限。</value>
   </data>
   <data name="DifferentInstance" xml:space="preserve">
-    <value>程序已从其他位置或在其他会话中运行。请先退出已有实例，再从此位置启动，以检查和更新自动启动路径。</value>
+    <value>程序已从其他位置或在其他会话中运行。请先退出已有实例，再从此位置启动。</value>
   </data>
 </root>

@@ -12,11 +12,7 @@ internal sealed partial class MainForm : Form
     private readonly Dictionary<string, ToolStripMenuItem> _languageItems = [];
     private readonly FluentButton _apply = new() { Kind = FluentButtonKind.Accent };
     private readonly FluentButton _night = new() { Kind = FluentButtonKind.Standard, Glyph = FluentGlyph.Moon };
-    private readonly FluentToggle _startup = new();
     private readonly FluentButton _cleanup = new() { Kind = FluentButtonKind.Danger };
-    private readonly Label _startupInfo = TextLabel(T("ReadingStartup"));
-    private readonly Label _startupPaths = TextLabel("");
-    private readonly IStartupManager _startupManager;
     private readonly string _preferencesPath;
     private readonly ChargeIcons _icons = new();
     private readonly FluentButton _refresh = new() { Kind = FluentButtonKind.Standard, Glyph = FluentGlyph.Refresh };
@@ -37,30 +33,22 @@ internal sealed partial class MainForm : Form
     private readonly ContextMenuStrip _trayMenu = new();
     private readonly Dictionary<ChargeMode, ToolStripMenuItem> _modeItems = [];
     private readonly ToolStripMenuItem _nightItem = new();
-    private readonly ToolStripMenuItem _startupItem = new();
     private readonly ToolStripMenuItem _refreshItem = new();
     private readonly ToolStripMenuItem _quitItem = new();
     private readonly ToolStripMenuItem _cleanupItem = new();
     private readonly NotifyIcon _tray;
     private ChargeSnapshot? _snapshot;
-    private bool? _startupEnabled;
-    private bool _startupBusy;
     private bool _languageBusy;
     private bool _cleanupBusy;
     private bool _updatingLanguage;
-    private bool _startInTray;
-    private bool _initialized;
     private bool _busy;
     private bool _quitting;
 
-    public MainForm(ChargeController controller, bool startInTray = false,
-        IStartupManager? startupManager = null, string? preferencesPath = null)
+    public MainForm(ChargeController controller, string? preferencesPath = null)
     {
         SuspendLayout();
         _controller = controller;
-        _startupManager = startupManager ?? new StartupManager();
         _preferencesPath = preferencesPath ?? LanguagePreferences.SettingsPath;
-        _startInTray = startInTray;
         Text = T("AppName");
         Icon = _icons.WindowFor(null);
         StartPosition = FormStartPosition.CenterScreen;
@@ -89,7 +77,6 @@ internal sealed partial class MainForm : Form
 
         _apply.Click += async (_, _) => await ApplyModeAsync(_selectedMode);
         _night.Click += async (_, _) => await ToggleNightAsync();
-        _startup.Click += async (_, _) => await ToggleStartupAsync();
         _cleanup.Click += async (_, _) => await CleanupAndExitAsync();
         _refresh.Click += async (_, _) => await RefreshAsync();
         Shown += async (_, _) => await InitializeAsync();
@@ -102,25 +89,8 @@ internal sealed partial class MainForm : Form
         ResumeLayout(performLayout: true);
     }
 
-    protected override void SetVisibleCore(bool value)
-    {
-        if (value && _startInTray)
-        {
-            _startInTray = false;
-            if (!IsHandleCreated)
-                CreateHandle();
-            // Initialize after the message loop starts, without showing a startup window.
-            BeginInvoke(new Action(async () => await InitializeAsync()));
-            value = false;
-        }
-        base.SetVisibleCore(value);
-    }
-
     private async Task InitializeAsync()
     {
-        if (_initialized)
-            return;
-        _initialized = true;
         await RefreshAsync();
         if (!IsDisposed)
             FitWindowToScreen();
@@ -143,8 +113,6 @@ internal sealed partial class MainForm : Form
         _nightItem.Click += async (_, _) => await ToggleNightAsync();
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add(LocalizedMenu(_nightItem, "NightToggle"));
-        _startupItem.Click += async (_, _) => await ToggleStartupAsync();
-        _trayMenu.Items.Add(LocalizedMenu(_startupItem, "StartupToggle"));
         foreach (var choice in _languagePicker.Items.Cast<LanguageChoice>())
         {
             var item = new ToolStripMenuItem(choice.DisplayName);
@@ -164,7 +132,7 @@ internal sealed partial class MainForm : Form
 
     private async Task SwitchLanguageAsync(string language)
     {
-        if (_busy || _startupBusy || _languageBusy || _cleanupBusy || language == UiText.Language)
+        if (_busy || _languageBusy || _cleanupBusy || language == UiText.Language)
         {
             SelectCurrentLanguage();
             return;
@@ -191,7 +159,7 @@ internal sealed partial class MainForm : Form
             _languageBusy = false;
             UpdateEnabledState();
         }
-        // Re-read localized driver errors; this only queries the device and startup task.
+        // Re-read localized driver errors; this only queries the device.
         if (changed)
         {
             await RefreshAsync();
@@ -240,7 +208,6 @@ internal sealed partial class MainForm : Form
                 _modeItems[pair.Key].Text = ModeName(pair.Key);
             }
             _night.Text = _night.AccessibleName = T("NightToggle");
-            _startup.Text = _startup.AccessibleName = T("StartupToggle");
             _languagePicker.AccessibleName = T("LanguageMenu");
             _details.AccessibleName = T("ShowDetails");
             _detailsButton.Text = T(_diagnostics.Visible ? "HideDetails" : "ShowDetails");
@@ -248,7 +215,6 @@ internal sealed partial class MainForm : Form
             RenderPower();
             SelectCurrentLanguage();
             SetStatus(T("ReadingDevice"));
-            SetStartupInfo(T("ReadingStartup"));
             if (_snapshot is not null)
                 RenderSnapshot(updateSelection: false);
             else
@@ -278,7 +244,7 @@ internal sealed partial class MainForm : Form
 
     private Task RefreshAsync() => PerformAsync(async () =>
     {
-        await Task.WhenAll(RefreshStartupAsync(), LoadSnapshotAsync());
+        await LoadSnapshotAsync();
         return _snapshot is { Mode.IsAvailable: true, NightCharge.IsAvailable: true }
             ? T("StatusUpdated")
             : T("StatusPartial");
@@ -302,75 +268,9 @@ internal sealed partial class MainForm : Form
         });
     }
 
-    private async Task RefreshStartupAsync()
-    {
-        try
-        {
-            SetStartupState(await Task.Run(_startupManager.Read));
-        }
-        catch (Exception error)
-        {
-            _startupEnabled = null;
-            _startup.Checked = false;
-            _startupItem.Checked = false;
-            _startupItem.Text = T("StartupUnknown");
-            SetStartupInfo(T("StartupReadFailed", error.Message), error: true);
-        }
-    }
-
-    private void SetStartupState(StartupRegistration registration)
-    {
-        var enabled = registration.Enabled;
-        _startupEnabled = enabled;
-        _startup.Checked = enabled;
-        _startupItem.Checked = enabled;
-        _startupItem.Text = T("StartupToggle");
-        var pathMismatch = !registration.UsesCurrentPath;
-        var securityProblem = registration.SecurityError is not null;
-        SetStartupInfo(registration.SecurityError ?? (pathMismatch
-            ? T(enabled ? "StartupMoved" : "StartupPathMismatch") : T(enabled ? "StartupOn" : "StartupOff")),
-            error: pathMismatch || securityProblem);
-        using var scroll = _viewport.PreserveScroll();
-        using var layout = new FluentLayoutBatch(_shell);
-        _startupWarningMessage.Text = registration.SecurityError ?? T("StartupPathMismatch");
-        _startupPaths.Text = T("StartupCurrentPath", registration.CurrentExecutablePath ?? Environment.ProcessPath)
-            + Environment.NewLine + T("StartupRegisteredPath", registration.RegisteredExecutablePath ?? T("StartupPathNotConfigured"));
-        _startupWarning.Visible = pathMismatch || securityProblem;
-    }
-
-    private async Task ToggleStartupAsync()
-    {
-        if (_busy || _startupBusy || _languageBusy || _cleanupBusy)
-            return;
-        var enabled = _startupEnabled != true;
-        _startupBusy = true;
-        UpdateEnabledState();
-        SetStartupInfo(T("StartupUpdating"));
-        try
-        {
-            await Task.Run(() => _startupManager.SetEnabled(enabled));
-            var actual = await Task.Run(_startupManager.Read);
-            if (actual.Enabled != enabled || (enabled && !actual.UsesCurrentPath))
-                throw new IOException(T("StartupNotApplied"));
-            SetStartupState(actual);
-        }
-        catch (Exception error)
-        {
-            await RefreshStartupAsync();
-            SetStartupInfo(T("StartupWriteFailed", error.Message), error: true);
-            if (!Visible)
-                ShowWindow();
-        }
-        finally
-        {
-            _startupBusy = false;
-            UpdateEnabledState();
-        }
-    }
-
     private async Task CleanupAndExitAsync()
     {
-        if (_busy || _startupBusy || _languageBusy || _cleanupBusy)
+        if (_busy || _languageBusy || _cleanupBusy)
             return;
         _cleanupBusy = true;
         UpdateEnabledState();
@@ -383,8 +283,7 @@ internal sealed partial class MainForm : Form
                 return;
 
             SetStatus(T("CleanupWorking"));
-            await Task.Run(() => CleanupService.Run(_startupManager.RemoveForCleanup,
-                _preferencesPath));
+            await Task.Run(() => CleanupService.Run(_preferencesPath));
             MessageBox.Show(this, T("CleanupComplete"), T("AppName"),
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             _quitting = true;
@@ -392,8 +291,6 @@ internal sealed partial class MainForm : Form
         }
         catch (Exception error)
         {
-            // Reflect task removal even when a later configuration-file deletion failed.
-            await RefreshStartupAsync();
             SetStatus(T("CleanupIncomplete"), StatusTone.Error);
             _details.Text = error.Message;
             ShowWindow();
@@ -410,7 +307,7 @@ internal sealed partial class MainForm : Form
 
     private async Task PerformAsync(Func<Task<string>> operation, bool refreshAfter = true, bool showOverviewOnError = true)
     {
-        if (_busy || _startupBusy || _languageBusy || _cleanupBusy)
+        if (_busy || _languageBusy || _cleanupBusy)
             return;
 
         _busy = true;
@@ -518,9 +415,9 @@ internal sealed partial class MainForm : Form
     {
         using var scroll = _viewport.PreserveScroll();
         using var layout = new FluentLayoutBatch(_overviewPage);
-        var idle = !_busy && !_startupBusy && !_languageBusy && !_cleanupBusy;
+        var idle = !_busy && !_languageBusy && !_cleanupBusy;
         var focusedWillBeDisabled = _refresh.ContainsFocus || _apply.ContainsFocus || _night.ContainsFocus
-            || _startup.ContainsFocus || _cleanup.ContainsFocus || _languagePicker.ContainsFocus
+            || _cleanup.ContainsFocus || _languagePicker.ContainsFocus
             || _modeCards.Values.Any(card => card.ContainsFocus);
         if (!idle && focusedWillBeDisabled)
         {
@@ -545,8 +442,6 @@ internal sealed partial class MainForm : Form
         _night.AccessibleName = _night.Text;
         _night.AccessibleDescription = _nightState.Text;
         _nightItem.Enabled = _night.Enabled;
-        _startup.Enabled = idle;
-        _startupItem.Enabled = idle;
         _refresh.Enabled = idle;
         _refreshItem.Enabled = idle;
         _quitItem.Enabled = idle;
@@ -576,7 +471,6 @@ internal sealed partial class MainForm : Form
 
     private void ShowWindow()
     {
-        _startInTray = false;
         Show();
         if (WindowState == FormWindowState.Minimized)
             WindowState = FormWindowState.Normal;
@@ -626,7 +520,7 @@ internal sealed partial class MainForm : Form
 
     private void Quit()
     {
-        if (_busy || _startupBusy || _languageBusy || _cleanupBusy)
+        if (_busy || _languageBusy || _cleanupBusy)
         {
             SetStatus(T("WaitBeforeQuit"));
             ShowWindow();

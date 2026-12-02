@@ -33,9 +33,6 @@
   <data xml:space="preserve" name="NightToggle">
     <value>Night charging</value>
   </data>
-  <data xml:space="preserve" name="StartupToggle">
-    <value>Start automatically</value>
-  </data>
   <data xml:space="preserve" name="Refresh">
     <value>Refresh</value>
   </data>
@@ -57,9 +54,6 @@
   <data xml:space="preserve" name="NightCharge">
     <value>Night charging</value>
   </data>
-  <data xml:space="preserve" name="StartupSettings">
-    <value>Startup</value>
-  </data>
   <data xml:space="preserve" name="ConservationHint">
     <value>The device sets the conservation charge limit. A custom percentage is not available.</value>
   </data>
@@ -71,9 +65,6 @@
   </data>
   <data xml:space="preserve" name="ReadingDevice">
     <value>Reading device state…</value>
-  </data>
-  <data xml:space="preserve" name="ReadingStartup">
-    <value>Reading startup settings…</value>
   </data>
   <data xml:space="preserve" name="StatusUpdated">
     <value>State updated.</value>
@@ -98,48 +89,6 @@
   </data>
   <data xml:space="preserve" name="Off">
     <value>Off</value>
-  </data>
-  <data xml:space="preserve" name="StartupUnknown">
-    <value>Enable startup (state unknown)</value>
-  </data>
-  <data xml:space="preserve" name="StartupReadFailed">
-    <value>Could not read startup settings: {0}</value>
-  </data>
-  <data xml:space="preserve" name="StartupMoved">
-    <value>Enabled, but the app has moved. Turn startup off and on again to update its path.</value>
-  </data>
-  <data xml:space="preserve" name="StartupPathWarningTitle">
-    <value>Startup needs attention</value>
-  </data>
-  <data xml:space="preserve" name="StartupPathMismatch">
-    <value>The scheduled startup path differs from the running app. Reconfigure startup in app settings.</value>
-  </data>
-  <data xml:space="preserve" name="StartupReview">
-    <value>Review startup settings</value>
-  </data>
-  <data xml:space="preserve" name="StartupCurrentPath">
-    <value>Running app path: {0}</value>
-  </data>
-  <data xml:space="preserve" name="StartupRegisteredPath">
-    <value>Scheduled task path: {0}</value>
-  </data>
-  <data xml:space="preserve" name="StartupPathNotConfigured">
-    <value>Not configured</value>
-  </data>
-  <data xml:space="preserve" name="StartupOn">
-    <value>Enabled: starts in the tray after sign-in. If you move the app, turn startup off and on again.</value>
-  </data>
-  <data xml:space="preserve" name="StartupOff">
-    <value>Disabled: the app will not start automatically after sign-in.</value>
-  </data>
-  <data xml:space="preserve" name="StartupUpdating">
-    <value>Updating startup settings…</value>
-  </data>
-  <data xml:space="preserve" name="StartupNotApplied">
-    <value>The startup setting did not take effect. Refresh and try again.</value>
-  </data>
-  <data xml:space="preserve" name="StartupWriteFailed">
-    <value>Could not update startup settings: {0}</value>
   </data>
   <data xml:space="preserve" name="Working">
     <value>Reading or applying settings. Please wait…</value>
@@ -222,24 +171,6 @@
   <data xml:space="preserve" name="ModeUnknown">
     <value>Unknown mode</value>
   </data>
-  <data xml:space="preserve" name="CurrentUserMissing">
-    <value>Could not identify the current Windows user.</value>
-  </data>
-  <data xml:space="preserve" name="ExecutableMissing">
-    <value>Could not determine the application path.</value>
-  </data>
-  <data xml:space="preserve" name="UsePublishedExecutable">
-    <value>Use BatteryCharge.exe from the publish folder to enable automatic startup.</value>
-  </data>
-  <data xml:space="preserve" name="SchedulerUnavailable">
-    <value>Could not connect to Windows Task Scheduler.</value>
-  </data>
-  <data xml:space="preserve" name="ForeignStartupTask">
-    <value>The existing task does not belong to Battery Charge for this user. It has not been modified.</value>
-  </data>
-  <data xml:space="preserve" name="StartupTaskDescription">
-    <value>Battery Charge: start in the system tray after user sign-in.</value>
-  </data>
   <data xml:space="preserve" name="IconMissing">
     <value>Application icon resource is missing: {0}.</value>
   </data>
@@ -277,16 +208,16 @@
     <value>Clean up and exit</value>
   </data>
   <data name="CleanupConfirm" xml:space="preserve">
-    <value>This will remove this app's startup task and configuration files, then exit.
+    <value>This will remove this app's configuration files, then exit.
 You can then delete the application folder. Charging mode and night charging settings will be retained.
 
 Continue?</value>
   </data>
   <data name="CleanupWorking" xml:space="preserve">
-    <value>Removing the startup task and configuration files…</value>
+    <value>Removing configuration files…</value>
   </data>
   <data name="CleanupComplete" xml:space="preserve">
-    <value>The startup task and configuration have been removed. The app will now exit. You can then delete the application folder.</value>
+    <value>The configuration files have been removed. The app will now exit. You can then delete the application folder.</value>
   </data>
   <data name="CleanupIncomplete" xml:space="preserve">
     <value>Cleanup is incomplete. Review the details and try again.</value>
@@ -296,15 +227,9 @@ Continue?</value>
 
 Cleanup is incomplete. The app will remain open. Resolve the issue and try again.</value>
   </data>
-  <data name="CleanupStartupFailed" xml:space="preserve">
-    <value>Could not remove the startup task: {0}</value>
-  </data>
   <data name="CleanupSettingsFailed" xml:space="preserve">
     <value>Could not remove configuration: {0}
 {1}</value>
-  </data>
-  <data name="CleanupTaskRemains" xml:space="preserve">
-    <value>The startup task still exists. Please try again.</value>
   </data>
   <data name="BrandSubtitle" xml:space="preserve">
     <value>Lenovo battery controls</value>
@@ -373,7 +298,7 @@ Cleanup is incomplete. The app will remain open. Resolve the issue and try again
     <value>Remove app settings</value>
   </data>
   <data name="CleanupHint" xml:space="preserve">
-    <value>Remove startup and saved preferences, then exit. Your charging settings are retained.</value>
+    <value>Remove saved preferences, then exit. Your charging settings are retained.</value>
   </data>
   <data name="TrayBehaviorTitle" xml:space="preserve">
     <value>Keep running in the tray</value>
@@ -384,11 +309,8 @@ Cleanup is incomplete. The app will remain open. Resolve the issue and try again
   <data name="UnsafeDirectory" xml:space="preserve">
     <value>Cannot safely access directory: {0}. Use a local directory without directory links and check that another process has not replaced or locked it.</value>
   </data>
-  <data name="UnsafeStartupPath" xml:space="preserve">
-    <value>Cannot safely enable elevated startup: {0}. Move the application to a local directory writable only by administrators, such as a dedicated directory under Program Files, then enable startup again.</value>
-  </data>
-  <data name="UnsafeStartupDisabled" xml:space="preserve">
-    <value>Unsafe startup registration was disabled: its executable path is unavailable or writable by an unelevated process. Move the application to a protected local directory, then enable startup again.</value>
+  <data name="UnsafeSettingsFile" xml:space="preserve">
+    <value>Cannot safely access the settings file: {0}.</value>
   </data>
   <data name="DriverOperationTimedOut" xml:space="preserve">
     <value>The driver operation timed out. Further driver access is disabled for this run to prevent overlapping commands. Exit the application, check the driver, then restart.</value>
@@ -397,6 +319,6 @@ Cleanup is incomplete. The app will remain open. Resolve the issue and try again
     <value>Could not establish secure single-instance communication. Run the application as administrator and check system permissions.</value>
   </data>
   <data name="DifferentInstance" xml:space="preserve">
-    <value>The application is already running from another location or in another session. Exit that instance, then launch from this location to check and update the startup path.</value>
+    <value>The application is already running from another location or in another session. Exit that instance, then launch from this location.</value>
   </data>
 </root>

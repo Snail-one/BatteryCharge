@@ -61,7 +61,7 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Check core behavior on Windows
         run: dotnet run --project tests/BatteryCharge.Checks/BatteryCharge.Checks.csproj -c Release
-      - name: Check Windows UI with simulated device and startup registration
+      - name: Check Windows UI with simulated device
         id: ui_checks
         continue-on-error: true
         run: dotnet run --project tests/BatteryCharge.UiChecks/BatteryCharge.UiChecks.csproj -c Release -- artifacts/ui

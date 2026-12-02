@@ -2,7 +2,7 @@ using System.Drawing.Drawing2D;
 
 namespace BatteryCharge.App;
 
-internal enum FluentGlyph { Battery, Overview, Settings, Plug, Leaf, Bolt, Moon, Language, Refresh, Startup, Tray, Exit, Info, Check }
+internal enum FluentGlyph { Battery, Overview, Settings, Plug, Leaf, Bolt, Moon, Language, Refresh, Tray, Exit, Info, Check }
 
 internal static class FluentDrawing
 {
@@ -123,13 +123,6 @@ internal static class FluentDrawing
                 case FluentGlyph.Refresh:
                     graphics.DrawArc(pen, 4, 4, 16, 16, 45, 290);
                     graphics.DrawLines(pen, [new(20, 4), new(20, 10), new(14, 10)]);
-                    break;
-                case FluentGlyph.Startup:
-                    using (var screen = Rounded(new RectangleF(3, 3, 18, 14), 2)) graphics.DrawPath(pen, screen);
-                    graphics.DrawArc(pen, 8, 5, 8, 8, -45, 270);
-                    graphics.DrawLine(pen, 12, 4.5f, 12, 8.5f);
-                    graphics.DrawLine(pen, 12, 17, 12, 21);
-                    graphics.DrawLine(pen, 8, 21, 16, 21);
                     break;
                 case FluentGlyph.Tray:
                     using (var window = Rounded(new RectangleF(3, 3, 18, 12), 2)) graphics.DrawPath(pen, window);

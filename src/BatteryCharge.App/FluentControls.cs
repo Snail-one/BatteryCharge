@@ -145,52 +145,6 @@ internal sealed class FluentButton : Button, IFluentControl
     }
 }
 
-internal sealed class FluentToggle : CheckBox, IFluentControl
-{
-    private FluentPalette _palette = FluentPalette.Light;
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public FluentPalette Palette { get => _palette; set { if (_palette == value) return; _palette = value; Invalidate(); } }
-    internal FluentToggle()
-    {
-        SetStyle(ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
-        // ButtonBase marks itself Opaque; our rounded painting needs a fresh background.
-        SetStyle(ControlStyles.Opaque, false);
-        FlatStyle = FlatStyle.Flat;
-        FlatAppearance.BorderSize = 0;
-        UseVisualStyleBackColor = false;
-        AutoCheck = false;
-        AutoSize = false;
-        BackColor = Color.Transparent;
-        Size = new Size(104, 36);
-        Anchor = AnchorStyles.Right;
-        Margin = new Padding(16, 0, 0, 0);
-        Cursor = Cursors.Hand;
-    }
-    protected override void OnCheckedChanged(EventArgs e) { Invalidate(); base.OnCheckedChanged(e); }
-    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
-    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
-    protected override void OnPaintBackground(PaintEventArgs e) => FluentDrawing.Background(this, e.Graphics);
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var scale = DeviceDpi / 96f;
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        var rect = new RectangleF(2 * scale, (Height - 20 * scale) / 2, 40 * scale, 20 * scale);
-        using var path = FluentDrawing.Rounded(rect, 10 * scale);
-        using var fill = new SolidBrush(Checked && Enabled ? Palette.Accent : Palette.Surface);
-        using var pen = new Pen(Enabled ? (Checked ? Palette.Accent : Palette.Secondary) : Palette.Border, scale);
-        e.Graphics.FillPath(fill, path); e.Graphics.DrawPath(pen, path);
-        using var knob = new SolidBrush(Checked && Enabled ? Palette.OnAccent : Palette.Secondary);
-        e.Graphics.FillEllipse(knob, rect.X + (Checked ? 23 : 4) * scale, rect.Y + 4 * scale, 12 * scale, 12 * scale);
-        FluentDrawing.Text(e.Graphics, UiText.Get(Checked ? "On" : "Off"), Font,
-            new Rectangle((int)(50 * scale), 0, Math.Max(1, Width - (int)(50 * scale)), Height), Palette.Secondary,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        if (Focused && ShowFocusCues)
-            FluentDrawing.Focus(e.Graphics, ClientRectangle, Palette.Accent, scale);
-    }
-}
-
 internal sealed class ModeCard : RadioButton, IFluentControl
 {
     private FluentPalette _palette = FluentPalette.Light;

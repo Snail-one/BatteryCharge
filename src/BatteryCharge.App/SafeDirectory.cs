@@ -68,17 +68,15 @@ internal sealed class SafeDirectory : IDisposable
         }
     }
 
-    internal static SafeFileHandle OpenRegularFile(string path, bool readData = false)
+    internal static SafeFileHandle OpenRegularFile(string path)
     {
-        // FILE_READ_DATA also makes the default validation handle enforce sharing.
-        var access = readData ? 0x80020080u : 0x20081u;
-        var handle = Native.CreateFileW(path, access, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+        var handle = Native.CreateFileW(path, 0x80020080u, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
         if (!handle.IsInvalid && Native.GetFileInformationByHandleEx(handle, 9, out var info, 8)
             && (info.Attributes & (uint)(FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0)
             return handle;
         var error = Marshal.GetLastWin32Error();
         handle.Dispose();
-        throw new IOException(UiText.Get("UnsafeStartupPath", path), new Win32Exception(error));
+        throw new IOException(UiText.Get("UnsafeSettingsFile", path), new Win32Exception(error));
     }
 
     internal static SafeFileHandle CreateNewWritableFile(string path)

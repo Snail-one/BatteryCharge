@@ -27,12 +27,9 @@ internal sealed partial class MainForm
     private FluentStackPanel _settingsPage = null!;
     private FlowLayoutPanel _compactNavigation = null!;
     private FluentSurface _diagnostics = null!;
-    private FluentSurface _startupWarning = null!;
-    private Label _startupWarningMessage = null!;
     private ChargeMode _selectedMode = ChargeMode.Normal;
     private bool _settingsVisible;
     private bool _updatingResponsiveLayout;
-    private bool _startupHasError;
     private bool _paletteApplied;
     private bool _appearanceUpdateQueued;
     private StatusTone _statusTone;
@@ -72,25 +69,7 @@ internal sealed partial class MainForm
         { Name = "PageHeader", Margin = new Padding(0, 0, 0, 22) };
         _refresh.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _refresh.Margin = new Padding(12, 5, 0, 0);
-        var warningTitle = SectionTitle("StartupPathWarningTitle");
-        warningTitle.Name = "StartupPathWarningTitle";
-        var warningMessage = _startupWarningMessage = TextLabel(T("StartupPathMismatch"));
-        warningMessage.Name = "StartupWarningMessage";
-        var reviewStartup = Localized(new FluentButton
-        { Kind = FluentButtonKind.Standard, Glyph = FluentGlyph.Settings, Name = "ReviewStartupButton" }, "StartupReview");
-        reviewStartup.Click += (_, _) =>
-        {
-            SetPage(true);
-            _viewport.ScrollControlIntoView(_startupInfo);
-        };
-        _startupWarning = Surface(SettingsRow(FluentGlyph.Info,
-            VerticalPanel(0, warningTitle, warningMessage), reviewStartup));
-        _startupWarning.Name = "StartupPathWarning";
-        _startupWarning.Padding = new Padding(16);
-        _startupWarning.Visible = false;
-        // Measure all fixed header content at the same width and stack it in one
-        // row. Hidden navigation or warnings must not leave stale table rows.
-        var headerArea = VerticalPanel(0, _compactNavigation, header, _startupWarning);
+        var headerArea = VerticalPanel(0, _compactNavigation, header);
         headerArea.Name = "HeaderArea";
         main.Controls.Add(headerArea, 0, 0);
         _viewport = new FluentViewport { Dock = DockStyle.Fill, Margin = Padding.Empty, Name = "PageViewport" };
@@ -123,9 +102,8 @@ internal sealed partial class MainForm
         };
         _powerTimer.Tick += (_, _) => { if (Visible) RenderPower(); };
         _powerTimer.Start();
-        _apply.Name = "ApplyModeButton"; _night.Name = "NightChargeButton"; _startup.Name = "StartupToggle";
+        _apply.Name = "ApplyModeButton"; _night.Name = "NightChargeButton";
         _nightState.Name = "NightChargeState";
-        _startupInfo.Name = "StartupInfo"; _startupPaths.Name = "StartupPaths";
         _compactOverview.Name = "CompactOverviewNavigation"; _compactSettings.Name = "CompactSettingsNavigation";
         _detailsButton.Name = "DiagnosticToggleButton";
         _languagePicker.Name = "LanguagePicker"; _details.Name = "DiagnosticDetails"; _refresh.Name = "RefreshButton";
@@ -190,13 +168,9 @@ internal sealed partial class MainForm
         _languagePicker.Width = 160; _languagePicker.FlatStyle = FlatStyle.Flat;
         _languagePicker.Anchor = AnchorStyles.Right; _languagePicker.Margin = new Padding(16, 0, 0, 0);
         var language = SettingsRow(FluentGlyph.Language, VerticalPanel(0, SectionTitle("LanguageMenu"), Secondary("LanguageHint")), _languagePicker);
-        _startup.Text = _startup.AccessibleName = T("StartupToggle");
-        _secondaryLabels.Add(_startupPaths);
-        var startup = SettingsRow(FluentGlyph.Startup,
-            VerticalPanel(0, SectionTitle("StartupToggle"), _startupInfo, _startupPaths), _startup);
         var cleanup = SettingsRow(FluentGlyph.Settings, VerticalPanel(0, SectionTitle("CleanupTitle"), Secondary("CleanupHint")), Localized(_cleanup, "Cleanup"));
         _cleanup.Margin = new Padding(16, 0, 0, 0); _cleanup.Anchor = AnchorStyles.Right;
-        return VerticalPanel(0, Surface(language), Surface(startup),
+        return VerticalPanel(0, Surface(language),
             Surface(VerticalPanel(0, SectionTitle("TrayBehaviorTitle"), Secondary("TrayBehaviorHint"))), Surface(cleanup));
     }
 
@@ -263,11 +237,6 @@ internal sealed partial class MainForm
         if (tone == StatusTone.Error) { _diagnostics.Visible = true; _detailsButton.Text = T("HideDetails"); }
     }
 
-    private void SetStartupInfo(string text, bool error = false)
-    {
-        _startupHasError = error; _startupInfo.Text = text; _startupInfo.ForeColor = error ? _palette.Error : _palette.Secondary;
-    }
-
     internal void ApplyPalette(FluentPalette palette)
     {
         if (_paletteApplied && _palette == palette) return;
@@ -275,16 +244,8 @@ internal sealed partial class MainForm
         using var layout = new FluentLayoutBatch(this);
         _palette = palette; BackColor = palette.Background; ForeColor = palette.Text;
         ApplyControlPalette(this, palette, false);
-        var warningPalette = palette with
-        {
-            Surface = SystemInformation.HighContrast ? palette.Surface
-                : palette.IsDark ? Color.FromArgb(83, 35, 40) : Color.FromArgb(255, 226, 226),
-            Border = palette.Error, Text = palette.Error, Secondary = palette.Error, Accent = palette.Error
-        };
-        ApplyControlPalette(_startupWarning, warningPalette, false);
         foreach (var label in _secondaryLabels) label.ForeColor = palette.Secondary;
         _nightState.ForeColor = _snapshot?.NightCharge.IsAvailable == false ? palette.Error : palette.Secondary;
-        _startupInfo.ForeColor = _startupHasError ? palette.Error : palette.Secondary;
         _status.ForeColor = _statusTone switch { StatusTone.Success => palette.Success, StatusTone.Error => palette.Error, _ => palette.Secondary };
         _trayMenu.BackColor = palette.Surface; _trayMenu.ForeColor = palette.Text;
         _trayMenu.Renderer = new FluentMenuRenderer(palette);
@@ -298,7 +259,7 @@ internal sealed partial class MainForm
         if (control is IFluentControl fluent) fluent.Palette = palette;
         if (control is FluentSurface) inSurface = true;
         // Opaque child backgrounds avoid recursively repainting every transparent
-        // ancestor when a label, glyph or toggle changes. Surface corners retain
+        // ancestor when a label or glyph changes. Surface corners retain
         // their parent's background, while their children use the surface color.
         if (control is Label) { control.BackColor = background; control.ForeColor = palette.Text; }
         else if (control is ComboBox or TextBox) { control.BackColor = palette.Surface; control.ForeColor = palette.Text; }

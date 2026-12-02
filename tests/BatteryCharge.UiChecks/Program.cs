@@ -23,14 +23,13 @@ internal static class Program
         {
             UiText.SetLanguage("zh-CN");
             var transport = new PreviewTransport();
-            var startup = new PreviewStartup();
             using var form = new MainForm(new ChargeController(transport, 3, TimeSpan.Zero),
-                startupManager: startup, preferencesPath: Path.Combine(temporary, "settings.json"));
+                preferencesPath: Path.Combine(temporary, "settings.json"));
             form.Shown += async (_, _) =>
             {
                 try
                 {
-                    await CheckAsync(form, transport, startup, screenshots);
+                    await CheckAsync(form, transport, screenshots);
                     exitCode = 0;
                     Console.WriteLine("PASS Windows UI interactions and screenshot capture.");
                 }
@@ -47,7 +46,7 @@ internal static class Program
         return exitCode;
     }
 
-    private static async Task CheckAsync(MainForm form, PreviewTransport transport, PreviewStartup startup, string screenshots)
+    private static async Task CheckAsync(MainForm form, PreviewTransport transport, string screenshots)
     {
         var normal = Find<ModeCard>(form, "ModeCardNormal");
         var conservation = Find<ModeCard>(form, "ModeCardConservation");
@@ -59,7 +58,7 @@ internal static class Program
         var scale = form.DeviceDpi / 96f;
         form.ClientSize = new Size((int)(1020 * scale), (int)(760 * scale));
         form.PerformLayout();
-        Assert(transport.Writes.Count == 0 && startup.Changes == 0, "Opening the UI must only read state.");
+        Assert(transport.Writes.Count == 0, "Opening the UI must only read state.");
         Assert(normal.Checked && !apply.Enabled, "The active mode must start selected without a redundant apply action.");
         conservation.PerformClick();
         Assert(conservation.Checked && normal.IsCurrent && !conservation.IsCurrent && apply.Enabled,
@@ -75,22 +74,18 @@ internal static class Program
         Assert(transport.Writes.Last() == 0x80000012, "The button did not enable night charging.");
         rapid.PerformClick();
         Navigate(form, true);
-        var startupToggle = Find<CheckBox>(form, "StartupToggle");
-        startupToggle.AccessibilityObject.DoDefaultAction();
-        await UntilAsync(() => startupToggle.Enabled && startupToggle.Checked);
-        Assert(startup.Enabled && startup.Changes == 1, "The startup switch did not update the fake registration.");
         var language = Find<ComboBox>(form, "LanguagePicker");
         var writes = transport.Writes.Count;
         language.SelectedIndex = 1;
         await UntilAsync(() => UiText.Language == "en-US" && refresh.Enabled && language.Enabled);
         Assert(rapid.Checked && conservation.IsCurrent, "Changing language discarded the pending choice or altered actual state.");
-        Assert(transport.Writes.Count == writes && startup.Changes == 1, "Changing language wrote charging or startup settings.");
+        Assert(transport.Writes.Count == writes, "Changing language wrote charging settings.");
         Navigate(form, false);
         Assert(rapid.Text == UiText.ModeName(ChargeMode.RapidCharge), "The mode cards did not change language.");
         Directory.CreateDirectory(screenshots);
         await CheckHeaderLayoutAsync();
-        Assert(rapid.Checked && conservation.IsCurrent && transport.Writes.Count == writes && startup.Changes == 1,
-            "Header layout checks must leave the main scenario's pending selection, device and startup state untouched.");
+        Assert(rapid.Checked && conservation.IsCurrent && transport.Writes.Count == writes,
+            "Header layout checks must leave the main scenario's pending selection and device state untouched.");
         foreach (var palette in new[] { FluentPalette.Light, FluentPalette.Dark })
         {
             form.ApplyPalette(palette);
@@ -131,159 +126,36 @@ internal static class Program
         await CheckSlowReadAsync(form, transport, refresh);
         await CheckRefreshPositionAsync(form, transport);
         await CheckNightChargeAsync(form, transport, screenshots);
-        await CheckStartupWarningAsync(form, transport, startup, screenshots);
     }
 
     private static async Task CheckHeaderLayoutAsync()
     {
-        // This check refreshes device state. Use a separate fixture so those
-        // reads cannot reset the pending mode selection in the main scenario.
         var transport = new PreviewTransport();
-        var startup = new PreviewStartup();
         using var form = new MainForm(new ChargeController(transport, 3, TimeSpan.Zero),
-            startupManager: startup,
             preferencesPath: Path.Combine(Path.GetTempPath(), $"BatteryCharge-header-{Guid.NewGuid():N}.json"));
         form.Show();
         var refresh = Find<Button>(form, "RefreshButton");
         await UntilAsync(() => refresh.Enabled && Find<ModeCard>(form, "ModeCardNormal").IsCurrent);
         var compact = Find<FlowLayoutPanel>(form, "CompactNavigation");
-        var warning = Find<FluentSurface>(form, "StartupPathWarning");
         var viewport = Find<Panel>(form, "PageViewport");
-        var previousSize = form.ClientSize;
-        var previousEnabled = startup.Enabled;
-        var previousPath = startup.RegisteredPath;
-        var changes = startup.Changes;
         var scale = form.DeviceDpi / 96f;
-        try
-        {
-            foreach (var mismatch in new[] { false, true })
-            {
-                startup.SimulateTask(true, mismatch ? @"D:\Old\BatteryCharge.exe" : PreviewStartup.CurrentPath);
-                refresh.PerformClick();
-                await UntilAsync(() => refresh.Enabled);
-                foreach (var width in new[] { 1020, 819, 820, 640, 900, 640, 1020 })
-                {
-                    form.ClientSize = new Size((int)(width * scale), (int)(620 * scale));
-                    await Task.Delay(20);
-                    foreach (var settings in new[] { false, true })
-                    {
-                        Navigate(form, settings);
-                        CheckGeometry(form);
-                        Assert(compact.Visible == (form.ClientSize.Width < 820 * scale),
-                            "Resizing must select the navigation mode before measuring the header.");
-                        Assert(warning.Visible == mismatch, "Resizing must preserve the startup warning state.");
-                        Assert(viewport.Height > 0 && Find<Button>(form, "ExitButton").Visible,
-                            "Header reflow must leave room for content and footer actions.");
-                    }
-                }
-            }
-            Assert(startup.Changes == changes, "Header reflow must not change the startup task.");
-            Assert(transport.Writes.Count == 0, "Header reflow must not write charging settings.");
-        }
-        finally
-        {
-            startup.SimulateTask(previousEnabled, previousPath);
-            form.ClientSize = previousSize;
-            Navigate(form, false);
-            refresh.PerformClick();
-            await UntilAsync(() => refresh.Enabled);
-        }
-        Console.WriteLine("PASS Header, navigation and startup warnings do not overlap across width transitions.");
-    }
 
-    private static async Task CheckStartupWarningAsync(MainForm form, PreviewTransport transport,
-        PreviewStartup startup, string screenshots)
-    {
-        const string oldPath = @"D:\Old\BatteryCharge.exe";
-        var refresh = Find<Button>(form, "RefreshButton");
-        var language = Find<ComboBox>(form, "LanguagePicker");
-        var toggle = Find<CheckBox>(form, "StartupToggle");
-        var warning = Find<FluentSurface>(form, "StartupPathWarning");
-        var title = Find<Label>(form, "StartupPathWarningTitle");
-        var paths = Find<Label>(form, "StartupPaths");
-        var viewport = Find<Panel>(form, "PageViewport");
-        var writes = transport.Writes.Count;
-        var changes = startup.Changes;
-        startup.SimulateTask(true, oldPath);
-        foreach (var languageIndex in new[] { 0, 1 })
+        foreach (var width in new[] { 1020, 819, 820, 640, 900, 640, 1020 })
         {
-            language.SelectedIndex = languageIndex;
-            await UntilAsync(() => language.Enabled && refresh.Enabled);
-            refresh.PerformClick();
-            await UntilAsync(() => refresh.Enabled);
-            foreach (var palette in new[] { FluentPalette.Light, FluentPalette.Dark })
-            {
-                form.ApplyPalette(palette);
-                var scale = form.DeviceDpi / 96f;
-                form.ClientSize = new Size((int)(640 * scale), (int)(620 * scale));
-                foreach (var settings in new[] { false, true })
-                {
-                    Navigate(form, settings);
-                    viewport.AutoScrollPosition = new Point(0, 10000);
-                    await Task.Delay(20);
-                    Assert(warning.Visible && title.Text == UiText.Get("StartupPathWarningTitle"),
-                        "A stale path must have a visible warning on both pages, including after scrolling.");
-                    Assert(title.Font.Bold && title.ForeColor == palette.Error && warning.Palette.Border == palette.Error,
-                        "The path warning must use a bold title and the theme's error color.");
-                    if (!SystemInformation.HighContrast)
-                        Assert(warning.Palette.Surface != palette.Surface, "The warning background must stand out from normal cards.");
-                    Assert(form.ClientRectangle.Contains(form.RectangleToClient(warning.RectangleToScreen(warning.ClientRectangle))),
-                        "The path warning must fit inside the window at narrow widths.");
-                }
-                Navigate(form, false);
-                Capture(form, Path.Combine(screenshots, $"startup-warning-{UiText.Language}-{(palette.IsDark ? "dark" : "light")}.png"));
-            }
-            Find<Button>(form, "ReviewStartupButton").PerformClick();
-            Assert(Find<Panel>(form, "SettingsPage").Visible && paths.Text.Contains(oldPath)
-                && paths.Text.Contains(PreviewStartup.CurrentPath), "Reviewing startup must show both actual paths in settings.");
-            refresh.PerformClick();
-            await UntilAsync(() => refresh.Enabled);
-            Assert(warning.Visible, "A successful device refresh must not clear a stale startup path warning.");
-        }
-        Assert(startup.Changes == changes, "Displaying or reviewing a warning must not modify the startup task.");
-        startup.SimulateTask(false, oldPath);
-        refresh.PerformClick();
-        await UntilAsync(() => refresh.Enabled);
-        Assert(warning.Visible && !toggle.Checked, "A disabled task must not hide a path mismatch.");
-        toggle.AccessibilityObject.DoDefaultAction();
-        await UntilAsync(() => toggle.Enabled && toggle.Checked);
-        Assert(!warning.Visible && startup.RegisteredPath == PreviewStartup.CurrentPath,
-            "Enabling startup must update the path and clear the warning.");
-        startup.SimulateTask(true, oldPath);
-        refresh.PerformClick();
-        await UntilAsync(() => refresh.Enabled);
-        toggle.AccessibilityObject.DoDefaultAction();
-        await UntilAsync(() => toggle.Enabled && !toggle.Checked);
-        Assert(!warning.Visible && startup.RegisteredPath is null, "Removing the task must clear its path warning.");
-        toggle.AccessibilityObject.DoDefaultAction();
-        await UntilAsync(() => toggle.Enabled && toggle.Checked);
-        Assert(!warning.Visible && startup.RegisteredPath == PreviewStartup.CurrentPath,
-            "Turning startup off and on must register the current executable path.");
-        Assert(transport.Writes.Count == writes, "Startup path checks must not write to the device.");
-        startup.SimulateTask(false, PreviewStartup.CurrentPath);
-        startup.UnsafeDisabled = true;
-        foreach (var languageIndex in new[] { 0, 1 })
-        {
-            language.SelectedIndex = languageIndex;
-            await UntilAsync(() => language.Enabled && refresh.Enabled);
-            refresh.PerformClick();
-            await UntilAsync(() => refresh.Enabled);
+            form.ClientSize = new Size((int)(width * scale), (int)(620 * scale));
+            await Task.Delay(20);
             foreach (var settings in new[] { false, true })
             {
                 Navigate(form, settings);
-                Assert(warning.Visible && !toggle.Checked
-                    && Find<Label>(form, "StartupWarningMessage").Text == UiText.Get("UnsafeStartupDisabled"),
-                    "A disabled unsafe target must retain a prominent localized warning even when its path matches.");
                 CheckGeometry(form);
+                Assert(compact.Visible == (form.ClientSize.Width < 820 * scale),
+                    "Resizing must select the navigation mode before measuring the header.");
+                Assert(viewport.Height > 0 && Find<Button>(form, "ExitButton").Visible,
+                    "Header reflow must leave room for content and footer actions.");
             }
-            Navigate(form, false);
-            Capture(form, Path.Combine(screenshots, $"startup-security-{UiText.Language}.png"));
         }
-        startup.SimulateTask(true, PreviewStartup.CurrentPath);
-        refresh.PerformClick();
-        await UntilAsync(() => refresh.Enabled);
-        Assert(!warning.Visible && transport.Writes.Count == writes, "Resolving the security warning must not write to the device.");
-        Console.WriteLine("PASS Startup path warnings stay prominent on both pages and clear after reconfiguration.");
+        Assert(transport.Writes.Count == 0, "Header reflow must not write charging settings.");
+        Console.WriteLine("PASS Header and navigation do not overlap across width transitions.");
     }
 
     private static async Task CheckNightChargeAsync(MainForm form, PreviewTransport transport, string screenshots)
@@ -361,7 +233,8 @@ internal static class Program
                     var position = viewport.AutoScrollPosition;
                     var bounds = form.Bounds;
                     var completedPage = settingsPage;
-                    Assert(position.Y < 0, "Refresh regression requires an already scrolled page.");
+                    if (!settingsPage)
+                        Assert(position.Y < 0, "The overview must already be scrolled for this refresh check.");
                     using var started = new ManualResetEventSlim();
                     using var release = new ManualResetEventSlim();
                     transport.ReadStarted = started;
@@ -556,17 +429,16 @@ internal static class Program
             host.BackColor = palette.Background;
             using var button = new FluentButton { Kind = FluentButtonKind.Subtle, Glyph = FluentGlyph.Refresh,
                 Text = "A long original button label / 原来的按钮文字", AutoSize = false, Size = new Size(280, 48) };
-            using var toggle = new FluentToggle();
             using var card = new ModeCard(ChargeMode.Normal) { Text = "Original mode / 原模式",
                 Description = "Original description / 原来的说明", CurrentText = "Current / 当前使用",
                 IsCurrent = true, AutoSize = false, Size = new Size(280, 260) };
             using var glyph = new GlyphView(FluentGlyph.Refresh, 32);
             using var meter = new BatteryMeter { Level = .7f };
-            foreach (var control in new Control[] { button, toggle, card, glyph, meter })
+            foreach (var control in new Control[] { button, card, glyph, meter })
             {
                 host.Controls.Add(control);
                 ((IFluentControl)control).Palette = palette;
-                control.BackColor = control is FluentToggle or GlyphView or BatteryMeter ? palette.Surface : palette.Background;
+                control.BackColor = control is GlyphView or BatteryMeter ? palette.Surface : palette.Background;
                 using var reused = NewCanvas();
                 PaintFrame(control, reused, control.ClientRectangle);
                 if (control == button)
@@ -579,12 +451,6 @@ internal static class Program
                     control.Text = "New / 新文字";
                     Raise(control, "OnMouseLeave", EventArgs.Empty);
                 }
-                else if (control == toggle)
-                {
-                    toggle.Checked = true;
-                    PaintFrame(control, reused, control.ClientRectangle);
-                    toggle.Checked = false;
-                }
                 else if (control == card)
                 {
                     card.Checked = true;
@@ -595,8 +461,6 @@ internal static class Program
                 }
                 else if (control == glyph)
                 {
-                    glyph.Glyph = FluentGlyph.Startup;
-                    PaintFrame(control, reused, control.ClientRectangle);
                     glyph.Glyph = FluentGlyph.Tray;
                     PaintFrame(control, reused, control.ClientRectangle);
                     glyph.Glyph = FluentGlyph.Language;
@@ -697,20 +561,6 @@ internal static class Program
 
     private static void Assert(bool condition, string message)
     { if (!condition) throw new InvalidOperationException(message); }
-}
-
-internal sealed class PreviewStartup : IStartupManager
-{
-    internal const string CurrentPath = @"D:\New\BatteryCharge.exe";
-    internal bool Enabled { get; private set; }
-    internal int Changes { get; private set; }
-    internal string? RegisteredPath { get; private set; }
-    internal bool UnsafeDisabled { get; set; }
-    public StartupRegistration Read() => new(Enabled, RegisteredPath is null || RegisteredPath == CurrentPath,
-        CurrentPath, RegisteredPath, UnsafeDisabled ? UiText.Get("UnsafeStartupDisabled") : null);
-    internal void SimulateTask(bool enabled, string? path) { Enabled = enabled; RegisteredPath = path; UnsafeDisabled = false; }
-    public void SetEnabled(bool enabled) { Enabled = enabled; RegisteredPath = enabled ? CurrentPath : null; UnsafeDisabled = false; Changes++; }
-    public void RemoveForCleanup() => SetEnabled(false);
 }
 
 internal sealed class PreviewTransport : IEnergyTransport

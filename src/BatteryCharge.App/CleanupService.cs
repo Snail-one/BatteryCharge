@@ -4,22 +4,7 @@ namespace BatteryCharge.App;
 
 internal static class CleanupService
 {
-    internal static void Run(Action removeStartupTask, string settingsPath)
-    {
-        try
-        {
-            // Keep preferences intact if the startup task could not be removed.
-            removeStartupTask();
-        }
-        catch (Exception error)
-        {
-            throw new IOException(UiText.Get("CleanupStartupFailed", error.Message), error);
-        }
-
-        DeleteSettings(settingsPath);
-    }
-
-    private static void DeleteSettings(string settingsPath)
+    internal static void Run(string settingsPath)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
         try
