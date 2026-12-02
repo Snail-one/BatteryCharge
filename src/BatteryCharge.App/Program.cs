@@ -8,11 +8,11 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        UiText.SetLanguage(LanguagePreferences.Load(LanguagePreferences.SettingsPath, CultureInfo.CurrentUICulture));
-        ApplicationConfiguration.Initialize();
-
         try
         {
+            UiText.SetLanguage(LanguagePreferences.Load(LanguagePreferences.SettingsPath, CultureInfo.CurrentUICulture));
+            ApplicationConfiguration.Initialize();
+
             using var instance = new SingleInstance();
             if (!instance.IsFirst)
             {

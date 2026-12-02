@@ -44,7 +44,8 @@ internal static class LanguagePreferences
                 && value.GetString() is string language && UiText.IsSupported(language))
                 return language;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or JsonException or InvalidOperationException or NotSupportedException)
         {
             // Missing, unreadable or damaged preferences must not prevent startup.
         }

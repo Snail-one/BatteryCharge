@@ -323,13 +323,17 @@ internal sealed partial class MainForm : Form
         catch (Exception error)
         {
             // Never leave an optimistic check mark after an unsuccessful write.
+            var details = error.Message;
             _snapshot = null;
             try
             {
                 await LoadSnapshotAsync();
+                details += Environment.NewLine + _details.Text;
             }
-            catch
+            catch (Exception readError)
             {
+                if (readError.Message != error.Message)
+                    details += Environment.NewLine + readError.Message;
                 _modeState.Text = T("ModeReadUnknown");
                 _nightState.Text = T("NightReadUnknown");
                 foreach (var item in _modeItems.Values)
@@ -341,7 +345,7 @@ internal sealed partial class MainForm : Form
             }
 
             SetStatus(T("OperationFailed"), StatusTone.Error, showOverviewOnError);
-            _details.Text = error.Message + Environment.NewLine + _details.Text;
+            _details.Text = details;
             if (!Visible)
             {
                 _tray.ShowBalloonTip(5000, T("AppName"), T("FailureBalloon"), ToolTipIcon.Warning);

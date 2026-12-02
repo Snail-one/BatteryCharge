@@ -214,6 +214,7 @@ internal static class Program
     private static async Task CheckRefreshPositionAsync(MainForm form, PreviewTransport transport)
     {
         var refresh = Find<Button>(form, "RefreshButton");
+        var details = Find<TextBox>(form, "DiagnosticDetails");
         var viewport = Find<Panel>(form, "PageViewport");
         var scale = form.DeviceDpi / 96f;
         var previousError = transport.ModeError;
@@ -263,6 +264,8 @@ internal static class Program
                     Assert(Find<Panel>(form, completedPage ? "SettingsPage" : "OverviewPage").Visible,
                         "A refresh failure forced navigation to another page.");
                     Assert(form.Bounds == bounds, "Refreshing moved or resized the window.");
+                    if (transport.ReadError is { } readError)
+                        Assert(details.Text == readError.Message, "Repeated refresh failures must replace the previous diagnostics.");
                 }
             }
 
@@ -271,7 +274,6 @@ internal static class Program
             Navigate(form, false);
             refresh.PerformClick();
             await UntilAsync(() => refresh.Enabled);
-            var details = Find<TextBox>(form, "DiagnosticDetails");
             if (details.Visible) Find<Button>(form, "DiagnosticToggleButton").PerformClick();
             refresh.Focus();
             viewport.AutoScrollPosition = new Point(0, (int)(20 * scale));

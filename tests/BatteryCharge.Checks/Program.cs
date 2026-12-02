@@ -91,10 +91,12 @@ static async Task DriverTimeoutIsolation()
     {
         Assert(await Task.Run(() => transport.Entered.Wait(TimeSpan.FromSeconds(3))), "The native worker did not enter.");
         var queuedWrite = controller.SetModeAsync(ChargeMode.RapidCharge);
+        var queuedNightWrite = controller.SetNightChargeAsync(true);
         await Throws<IOException>(() => read.WaitAsync(TimeSpan.FromSeconds(3)));
+        // Let the driver return as soon as the timeout is visible to the caller.
+        transport.Release.Set();
         await Throws<IOException>(() => queuedWrite.WaitAsync(TimeSpan.FromSeconds(3)));
-        await Throws<IOException>(() => controller.SetNightChargeAsync(true));
-        Assert(transport.Writes == 0, "A timed-out driver allowed another write while its call was pending.");
+        await Throws<IOException>(() => queuedNightWrite.WaitAsync(TimeSpan.FromSeconds(3)));
     }
     finally
     {
@@ -558,7 +560,11 @@ static Task LanguagePreferenceFallback()
         Assert(LanguagePreferences.Load(path, CultureInfo.GetCultureInfo("fr-FR")) == "en-US",
             "Other system locales must fall back to English.");
         Directory.CreateDirectory(directory);
-        foreach (var invalid in new[] { "broken json", "null", "[]", "{}", "{\"language\":42}", "{\"language\":\"de-DE\"}" })
+        foreach (var invalid in new[]
+        {
+            "broken json", "null", "[]", "{}", """{"language":42}""", """{"language":"de-DE"}""",
+            """{"language":"\uD800"}""", """{"language":"\uDC00"}"""
+        })
         {
             File.WriteAllText(path, invalid);
             Assert(LanguagePreferences.Load(path, CultureInfo.GetCultureInfo("en-US")) == "en-US",

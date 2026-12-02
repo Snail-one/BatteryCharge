@@ -117,8 +117,7 @@ public sealed class ChargeController
 
     private async Task<T> SerializedAsync<T>(Func<T> operation)
     {
-        if (_faulted.IsCancellationRequested)
-            throw new IOException(UiText.Get("DriverOperationTimedOut"));
+        ThrowIfFaulted();
         try
         {
             await _gate.WaitAsync(_faulted.Token).ConfigureAwait(false);
@@ -127,30 +126,39 @@ public sealed class ChargeController
         {
             throw new IOException(UiText.Get("DriverOperationTimedOut"));
         }
-        if (_faulted.IsCancellationRequested)
+        Task<T>? worker = null;
+        try
         {
-            _gate.Release();
+            ThrowIfFaulted();
+            using var deadline = new CancellationTokenSource();
+            var timeout = Task.Delay(_operationTimeout, deadline.Token);
+            worker = Task.Run(operation);
+            if (await Task.WhenAny(worker, timeout).ConfigureAwait(false) == worker)
+            {
+                deadline.Cancel();
+                return await worker.ConfigureAwait(false);
+            }
+
+            // Reject queued requests before the gate can pass to the next caller.
+            _faulted.Cancel();
             throw new IOException(UiText.Get("DriverOperationTimedOut"));
         }
-        // The worker owns the gate until the native operation actually returns.
-        // A UI timeout never releases it or permits another firmware write.
-        var worker = Task.Run(() =>
+        finally
         {
-            try { return operation(); }
-            finally { _gate.Release(); }
-        });
-        using var deadline = new CancellationTokenSource();
-        var timeout = Task.Delay(_operationTimeout, deadline.Token);
-        if (await Task.WhenAny(worker, timeout).ConfigureAwait(false) == worker)
-        {
-            deadline.Cancel();
-            return await worker.ConfigureAwait(false);
+            if (worker is { IsCompleted: false })
+            {
+                // Native I/O may still be pending after the caller receives a timeout.
+                _ = worker.ContinueWith(completed =>
+                {
+                    _ = completed.Exception;
+                    _gate.Release();
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+            else
+            {
+                _ = worker?.Exception;
+                _gate.Release();
+            }
         }
-        _faulted.Cancel();
-        // Observe a late failure even after the caller has stopped waiting.
-        _ = worker.ContinueWith(task => _ = task.Exception,
-            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-        throw new IOException(UiText.Get("DriverOperationTimedOut"));
     }
 }
